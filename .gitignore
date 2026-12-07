@@ -24,7 +24,10 @@ Source/OpenMQTTRuntime/Private/paho/*.h
 .cache/
 
 # Local-only test harness (broker, PKI, runners) — not distributed
-Tests/
+/Tests/
+
+# Local-only design & handover docs — not distributed
+/Docs/
 
 # OpenSSL builds are produced by hand and published as release assets.
 ThirdParty/OpenSSL/
