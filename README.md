@@ -223,8 +223,7 @@ OpenMQTT/
 │     ├─ Public/             # 公开 API（不含任何 Paho 类型）
 │     └─ Private/            # 实现、事件泵、Paho 桥接、paho/ 源码树
 ├─ ThirdParty/Paho/          # LICENSE / VERSION
-├─ Scripts/SyncPaho.ps1
-└─ Docs/Decisions.md
+└─ Scripts/SyncPaho.ps1
 ```
 
 ## 许可证
