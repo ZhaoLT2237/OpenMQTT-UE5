@@ -16,11 +16,6 @@ Unreal Engine 5 的开源 MQTT 客户端插件，基于 [Eclipse Paho MQTT C](ht
 > - **Linux x64 运行时验证通过**：银河麒麟 V10 SP1（glibc 2.31）上 13/13 用例通过
 > 尚未验证：UE 5.9；LinuxArm64 运行时。
 
-## 文档
-
-- [Docs/Decisions.md](Docs/Decisions.md)：技术决策记录（TLS 策略、平台、版本、OpenSSL 布局）
-- [Docs/HANDOVER.md](Docs/HANDOVER.md)：**完整交接文档**（环境、架构、构建、测试、全部踩坑与修复、UE 5.9 指引）
-
 ## 支持范围
 
 | 项 | 范围 |
