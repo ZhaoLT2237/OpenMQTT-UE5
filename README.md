@@ -97,15 +97,8 @@ void AMyActor::HandleMessage(const FOpenMqttMessage& Message)
 
 ## 测试
 
-集成测试自带一个零依赖的 Python 最小 Broker（不是通用 Broker，只实现测试所需子集）。
-运行脚本会自动拉起两个 Broker：`18830` 正常、`18831` with `--drop-once`（用于重连用例）。
-
-```powershell
-pwsh Tests/run_integration_test.ps1 -Project <工程>\<工程>.uproject
-```
-
-通过时每个用例打印 `OPENMQTT_INTEGRATION_TEST_PASS[<用例名>]`；失败时打印
-`OPENMQTT_INTEGRATION_TEST_FAIL[<用例名>]: <原因>`，脚本同时给出 UE 自动化错误行。
+插件在 UE 5.3.2 上通过了 13 个集成用例，覆盖 QoS 0/1/2、二进制 payload、1 MB 报文、断线重连，
+以及 TLS 正常/异常握手。测试工具链仅本地保留，不随仓库分发。
 
 | 用例 | 验证点 |
 |---|---|
@@ -140,15 +133,6 @@ $env:LINUX_MULTIARCH_ROOT = "C:\UnrealToolchains\v22_clang-16.0.6-centos7"
 > **Linux 上必须用 `-fvisibility=hidden` 构建 OpenSSL**：引擎自己也加载 OpenSSL（1.1.1），
 > 如果静态链接的 3.5 导出了 `SSL_*`/`X509_*` 全局符号，动态链接器会把调用解析到引擎那份上，
 > 结构体布局不同会直接段错误。`Scripts/BuildOpenSSLLinux.ps1` 已内置该参数。
-
-### 在 Linux 上跑测试
-
-```bash
-./Tests/run_linux_tests.sh /path/to/UnrealEngine /path/to/Project.uproject
-```
-
-脚本会拉起 7 个测试 Broker（普通 / drop-once / TLS / 错误主机名 / mTLS / 过期 / 不完整链），
-用 `xvfb-run` 启动无头编辑器跑 13 个用例，并汇总 PASS/FAIL。
 
 > Paho 上游有两处会让 clang 报 `-Wmisleading-indentation`（Linux 用 `-Werror`）。
 > `Scripts/SyncPaho.*` 会在同步后自动补一个 `#pragma clang diagnostic ignored`，
@@ -195,8 +179,7 @@ TLS 失败时 `FOpenMqttResult::Error` 为 `EOpenMqttError::Tls`，`Message` 里
 OpenSSL 错误队列；对于 TLS 1.3 下"服务端在握手后拒绝客户端证书"这类只报通用连接失败的情况，
 会按 URL scheme 兜底归类为 `Tls`。
 
-测试用 PKI 由 `Tests/gen_certs.ps1` 生成（CA1、不受信的 CA2、服务端 / 错误主机名 / 客户端证书），
-`Tests/run_integration_test.ps1` 会自动调用它。
+测试用的自签 PKI（CA、服务端、客户端、过期证书、不完整链）由本地脚本生成，不随仓库分发。
 
 ## 线程模型
 

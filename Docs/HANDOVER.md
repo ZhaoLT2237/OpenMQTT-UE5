@@ -375,6 +375,8 @@ PrivateDefinitions:
 
 ## 8. 测试体系
 
+> 注：`Tests/` 目录自首次公开发布起不再随仓库分发，以下脚本路径仅作本地开发参考。
+
 ### 8.1 最小 Broker（`Tests/mini_broker.py`）
 
 零依赖 Python 实现，支持：
