@@ -1,0 +1,6 @@
+# Normalize line endings; shell/python scripts must stay LF for Linux
+* text=auto
+*.sh text eol=lf
+*.py text eol=lf
+*.uplugin text eol=lf
+*.ini text eol=lf
