@@ -232,10 +232,6 @@ OpenMQTT/
 └─ Docs/Decisions.md
 ```
 
-## 与 DTMqtt 的关系
-
-**不要在同一工程里同时启用 DTMqtt 和 OpenMQTT**：两者都静态链接了 Paho，单体（Shipping）打包时会出现 `LNK2005` 重复符号。
-
 ## 许可证
 
 - 插件本体：MIT（见 `LICENSE`）
