@@ -1,19 +1,7 @@
-# Paho sources live here
+# Eclipse Paho MQTT C
 
-This directory is populated by the sync script and is not committed to git:
+This directory contains the MQTTAsync subset of [v1.3.16](https://github.com/eclipse-paho/paho.mqtt.c/tree/v1.3.16/src). It builds in the OpenMQTTRuntime module so its C symbols stay private. The synchronous client and version utility are omitted. The TLS translation unit is guarded by `OPENSSL`.
 
-```powershell
-pwsh ./Scripts/SyncPaho.ps1          # or: python Scripts/SyncPaho.py
-```
+**Users do not need to fetch Paho.** Maintainers can verify the pinned archive and checked-in files from the plugin root with `python Scripts/SyncPaho.py --check`. The PowerShell wrapper calls the same Python 3 implementation. Updating a release requires reviewing the version, commit, SHA-256, copyright headers, license files and [patches](../../../../ThirdParty/Paho/patches/README.md) before re-running the script without `--check`.
 
-The script downloads Eclipse Paho MQTT C v1.3.16, copies its `src/*.c` and `src/*.h`
-here (minus `MQTTClient.c`, which implements the synchronous API we do not use, and
-minus `SSLSocket.*` unless `-WithTls` is passed), generates `VersionInfo.h`, and drops
-the upstream `LICENSE` into `ThirdParty/Paho/`.
-
-The sources are compiled as part of the OpenMQTTRuntime module rather than a separate
-module: Paho's C functions are not export-decorated, so a separate DLL module would
-leave every `MQTTAsync_*` symbol unresolved in modular (editor) builds.
-
-Do not hand-edit anything in this directory. All local changes belong in
-`ThirdParty/Paho/patches/` so an upstream bump stays a one-command operation.
+OpenMQTT uses the [EDL-1.0 redistribution option](../../../../ThirdParty/Paho/edl-v10). See the [upstream notice](../../../../ThirdParty/Paho/NOTICE).

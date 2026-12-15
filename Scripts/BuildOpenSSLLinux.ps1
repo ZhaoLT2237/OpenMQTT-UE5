@@ -62,6 +62,9 @@ if (-not (Test-Path $Archive)) {
     Write-Host "Downloading $Url" -ForegroundColor Cyan
     Invoke-WebRequest -Uri $Url -OutFile $Archive -UseBasicParsing
 }
+if ($Version -eq "3.5.10" -and (Get-FileHash -LiteralPath $Archive -Algorithm SHA256).Hash -ne "809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03") {
+    throw "OpenSSL archive SHA-256 mismatch. Check the upstream release."
+}
 if (-not (Test-Path (Join-Path $SourceDir "Configure"))) {
     tar -xzf $Archive -C $OpenSSLWork
 }
@@ -147,5 +150,6 @@ perl ./Configure $OpenSSLTarget no-shared no-tests no-asm no-apps -fvisibility=h
 
 Build-OpenSSLArch -ArchName "Linux" -OpenSSLTarget "linux-x86_64" -Triple "x86_64-unknown-linux-gnu"
 Build-OpenSSLArch -ArchName "LinuxArm64" -OpenSSLTarget "linux-aarch64" -Triple "aarch64-unknown-linux-gnueabi"
+Copy-Item (Join-Path $SourceDir "LICENSE.txt") $Destination -Force
 
 Write-Host "Done. Linux and LinuxArm64 OpenSSL installed under $Destination" -ForegroundColor Green

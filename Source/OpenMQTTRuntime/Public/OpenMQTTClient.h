@@ -21,8 +21,8 @@ DECLARE_DELEGATE_OneParam(FOpenMqttMessageNative, const FOpenMqttMessage&);
 /**
  * One MQTT connection.
  *
- * Every network call is asynchronous and returns an operation object; nothing here ever
- * blocks the game thread. All delegates fire on the game thread.
+ * Call from the game thread. Results and events are delivered on the game thread.
+ * Replacing an existing connection can wait for the old Paho handle to be destroyed.
  */
 UCLASS(BlueprintType)
 class OPENMQTTRUNTIME_API UOpenMqttClient : public UObject
@@ -39,14 +39,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "OpenMQTT|Connection")
 	UOpenMqttOperation* Connect(const FOpenMqttConnectOptions& Options);
 
-	/** Sends DISCONNECT. Does not block; the client is fully released on the next tick. */
+	/** Requests DISCONNECT. Observe OnDisconnected for the state transition. */
 	UFUNCTION(BlueprintCallable, Category = "OpenMQTT|Connection")
 	void Disconnect(bool bForce = false);
 
-	UFUNCTION(BlueprintCallable, Category = "OpenMQTT|Publish")
+	UFUNCTION(BlueprintCallable, Category = "OpenMQTT|Subscription")
 	UOpenMqttOperation* Subscribe(const FString& TopicFilter, EOpenMqttQoS QoS = EOpenMqttQoS::AtLeastOnce);
 
-	UFUNCTION(BlueprintCallable, Category = "OpenMQTT|Publish")
+	UFUNCTION(BlueprintCallable, Category = "OpenMQTT|Subscription")
 	UOpenMqttOperation* Unsubscribe(const FString& TopicFilter);
 
 	/** Publishes a binary payload. */
@@ -65,7 +65,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "OpenMQTT|State")
 	bool IsConnected() const;
 
-	/** Topic filters currently subscribed, in the order they were added. */
+	/** Acknowledged topic filters retained for replay. Order is unspecified. */
 	UFUNCTION(BlueprintPure, Category = "OpenMQTT|State")
 	TArray<FString> GetSubscriptions() const;
 
@@ -92,6 +92,8 @@ public:
 	FOpenMqttConnectedNative OnConnectedNative;
 	FOpenMqttConnectionLostNative OnConnectionLostNative;
 	FOpenMqttMessageNative OnMessageNative;
+	FSimpleMulticastDelegate OnDisconnectedNative;
+	FOpenMqttOperationCompletedNative OnErrorNative;
 
 protected:
 	virtual void BeginDestroy() override;

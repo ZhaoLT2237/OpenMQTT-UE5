@@ -161,15 +161,21 @@ bool FOpenMqttClientImpl::Tick(float DeltaSeconds)
 	}
 
 	const double Now = FPlatformTime::Seconds();
+	TArray<int32> Expired;
 	for (auto It = PendingOperations.CreateIterator(); It; ++It)
 	{
 		if (Now >= It.Value())
 		{
-			const int32 OperationId = It.Key();
+			Expired.Add(It.Key());
+			PendingSubscriptions.Remove(It.Key());
 			It.RemoveCurrent();
-			OnOperationDone.ExecuteIfBound(OperationId,
-				FOpenMqttResult::Fail(EOpenMqttError::Timeout, -1, TEXT("Operation timed out")));
 		}
+	}
+	// User callbacks may immediately submit another operation and reallocate the map.
+	for (int32 OperationId : Expired)
+	{
+		OnOperationDone.ExecuteIfBound(OperationId,
+			FOpenMqttResult::Fail(EOpenMqttError::Timeout, -1, TEXT("Operation timed out")));
 	}
 
 	return true;
@@ -182,9 +188,12 @@ void FOpenMqttClientImpl::HandleEvent(FEvent& Event)
 	case EEventType::Connected:
 		if (GetState() != EOpenMqttState::Connected)
 		{
+			if (GetState() == EOpenMqttState::Reconnecting)
+			{
+				ResubscribeAll();
+			}
 			SetState(EOpenMqttState::Connected);
 			OnConnected.ExecuteIfBound(Event.Text);
-			ResubscribeAll();
 		}
 		break;
 
@@ -209,9 +218,23 @@ void FOpenMqttClientImpl::HandleEvent(FEvent& Event)
 		break;
 
 	case EEventType::OperationDone:
+	{
 		PendingOperations.Remove(Event.OperationId);
+		FSubscriptionChange Change;
+		if (PendingSubscriptions.RemoveAndCopyValue(Event.OperationId, Change) && Event.Result.bSuccess)
+		{
+			if (Change.bSubscribe)
+			{
+				Subscriptions.Add(Change.TopicFilter, Change.QoS);
+			}
+			else
+			{
+				Subscriptions.Remove(Change.TopicFilter);
+			}
+		}
 		OnOperationDone.ExecuteIfBound(Event.OperationId, Event.Result);
 		break;
+	}
 
 	default:
 		break;
@@ -277,6 +300,7 @@ void FOpenMqttClientImpl::Connect(int32 OperationId, const FOpenMqttConnectOptio
 	}
 
 	DestroyHandleNow();
+	PendingSubscriptions.Empty();
 	Subscriptions.Empty();
 
 	UrlUtf8 = ToUtf8(Options.Url);
@@ -285,10 +309,18 @@ void FOpenMqttClientImpl::Connect(int32 OperationId, const FOpenMqttConnectOptio
 	PasswordUtf8 = ToUtf8(Options.Password);
 	bAutoReconnect = Options.bAutoReconnect;
 
-	const bool bSslUrl = Options.Url.StartsWith(TEXT("ssl://"), ESearchCase::IgnoreCase)
-		|| Options.Url.StartsWith(TEXT("mqtts://"), ESearchCase::IgnoreCase)
-		|| Options.Url.StartsWith(TEXT("wss://"), ESearchCase::IgnoreCase);
-	const bool bUseTls = Options.Tls.bEnabled || bSslUrl;
+	// Paho selects the transport from the URI, independently of the SSL options.
+	const bool bUseTls = Options.Url.StartsWith(TEXT("ssl://"), ESearchCase::CaseSensitive)
+		|| Options.Url.StartsWith(TEXT("tls://"), ESearchCase::CaseSensitive)
+		|| Options.Url.StartsWith(TEXT("mqtts://"), ESearchCase::CaseSensitive)
+		|| Options.Url.StartsWith(TEXT("wss://"), ESearchCase::CaseSensitive);
+	if (Options.Tls.bEnabled && !bUseTls)
+	{
+		PostResult(OperationId, FOpenMqttResult::Fail(EOpenMqttError::InvalidArgument, MQTTASYNC_BAD_PROTOCOL,
+			TEXT("TLS requires an ssl://, tls://, mqtts:// or wss:// URL.")));
+		SetState(EOpenMqttState::Failed);
+		return;
+	}
 	bConnectUsesTls.store(bUseTls);
 
 	// A stale error from a previous attempt must not leak into this one.
@@ -316,10 +348,6 @@ void FOpenMqttClientImpl::Connect(int32 OperationId, const FOpenMqttConnectOptio
 #endif
 
 	MQTTAsync_createOptions CreateOptions = MQTTAsync_createOptions_initializer;
-	if (Options.ProtocolVersion == 5)
-	{
-		CreateOptions = MQTTAsync_createOptions_initializer5;
-	}
 	CreateOptions.maxBufferedMessages = FMath::Max(1, Options.MaxBufferedMessages);
 	CreateOptions.MQTTVersion = Options.ProtocolVersion;
 
@@ -340,19 +368,9 @@ void FOpenMqttClientImpl::Connect(int32 OperationId, const FOpenMqttConnectOptio
 	MQTTAsync_setConnected(Handle, this, &FOpenMqttClientImpl::OnConnectedCallback);
 
 	MQTTAsync_connectOptions ConnectOptions = MQTTAsync_connectOptions_initializer;
-	if (Options.ProtocolVersion == 5)
-	{
-		ConnectOptions = MQTTAsync_connectOptions_initializer5;
-	}
-
-	// MQTT 3.x and MQTT 5 use different clean-session fields, and Paho rejects any
-	// cross-use with MQTTASYNC_BAD_MQTT_OPTION:
-	//   MQTT 3.x -> cleansession, cleanstart must be 0
-	//   MQTT 5   -> cleanstart,   cleansession must be 0
-	const bool bMqtt5 = Options.ProtocolVersion == 5;
 	ConnectOptions.keepAliveInterval = FMath::Max(0, Options.KeepAliveSeconds);
-	ConnectOptions.cleansession = bMqtt5 ? 0 : (Options.bCleanSession ? 1 : 0);
-	ConnectOptions.cleanstart = bMqtt5 ? (Options.bCleanSession ? 1 : 0) : 0;
+	ConnectOptions.cleansession = Options.bCleanSession ? 1 : 0;
+	ConnectOptions.cleanstart = 0;
 	ConnectOptions.automaticReconnect = Options.bAutoReconnect ? 1 : 0;
 	ConnectOptions.minRetryInterval = FMath::Max(1, Options.MinRetrySeconds);
 	ConnectOptions.maxRetryInterval = FMath::Max(ConnectOptions.minRetryInterval, Options.MaxRetrySeconds);
@@ -467,7 +485,7 @@ void FOpenMqttClientImpl::Subscribe(int32 OperationId, const FString& TopicFilte
 		return;
 	}
 
-	Subscriptions.Add(TopicFilter, QoS);
+	PendingSubscriptions.Add(OperationId, FSubscriptionChange{ TopicFilter, QoS, true });
 	TrackOperation(OperationId, DefaultOperationTimeoutSeconds);
 }
 
@@ -495,7 +513,7 @@ void FOpenMqttClientImpl::Unsubscribe(int32 OperationId, const FString& TopicFil
 		return;
 	}
 
-	Subscriptions.Remove(TopicFilter);
+	PendingSubscriptions.Add(OperationId, FSubscriptionChange{ TopicFilter, 0, false });
 	TrackOperation(OperationId, DefaultOperationTimeoutSeconds);
 }
 

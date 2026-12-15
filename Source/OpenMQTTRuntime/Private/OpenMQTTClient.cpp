@@ -44,6 +44,11 @@ void UOpenMqttClient::EnsureImpl()
 			Self->CachedState = NewState;
 			Self->OnStateChanged.Broadcast(NewState);
 			Self->OnStateChangedNative.ExecuteIfBound(NewState);
+			if (NewState == EOpenMqttState::Disconnected)
+			{
+				Self->OnDisconnected.Broadcast();
+				Self->OnDisconnectedNative.Broadcast();
+			}
 		}
 	});
 
@@ -99,6 +104,7 @@ void UOpenMqttClient::CompleteOperation(int32 OperationId, const FOpenMqttResult
 			UE_LOG(LogOpenMQTT, Warning, TEXT("OpenMQTT operation %d failed: error=%d code=%d %s"),
 				OperationId, static_cast<int32>(Result.Error), Result.Code, *Result.Message);
 			OnError.Broadcast(Result);
+			OnErrorNative.Broadcast(Result);
 		}
 		OperationObject->Complete(Result);
 	}

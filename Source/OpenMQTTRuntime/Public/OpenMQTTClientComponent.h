@@ -45,6 +45,12 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "OpenMQTT")
 	FOpenMqttMessageArrived OnMessage;
 
+	UPROPERTY(BlueprintAssignable, Category = "OpenMQTT")
+	FOpenMqttErrorEvent OnError;
+
+	UPROPERTY(BlueprintAssignable, Category = "OpenMQTT")
+	FOpenMqttDisconnected OnDisconnected;
+
 	UFUNCTION(BlueprintCallable, Category = "OpenMQTT")
 	void Connect();
 
@@ -59,6 +65,13 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "OpenMQTT")
 	UOpenMqttOperation* Subscribe(const FString& TopicFilter, EOpenMqttQoS QoS = EOpenMqttQoS::AtLeastOnce);
+
+	UFUNCTION(BlueprintCallable, Category = "OpenMQTT")
+	UOpenMqttOperation* Unsubscribe(const FString& TopicFilter);
+
+	UFUNCTION(BlueprintCallable, Category = "OpenMQTT")
+	UOpenMqttOperation* PublishString(const FString& Topic, const FString& Message,
+		EOpenMqttQoS QoS = EOpenMqttQoS::AtLeastOnce, bool bRetained = false);
 
 	UFUNCTION(BlueprintCallable, Category = "OpenMQTT")
 	UOpenMqttOperation* Publish(const FString& Topic, const TArray<uint8>& Payload,
@@ -80,6 +93,12 @@ private:
 
 	UFUNCTION()
 	void HandleMessage(const FOpenMqttMessage& Message);
+
+	UFUNCTION()
+	void HandleError(const FOpenMqttResult& Error);
+
+	UFUNCTION()
+	void HandleDisconnected();
 
 	UPROPERTY(Transient)
 	TObjectPtr<UOpenMqttClient> Client;

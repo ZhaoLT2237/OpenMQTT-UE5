@@ -64,6 +64,9 @@ namespace OpenMQTTTest
 		TStrongObjectPtr<UOpenMqttOperation> PublishOperation;
 
 		int32 ConnectCount = 0;
+		int32 MessageCount = 0;
+		int32 DisconnectCount = 0;
+		int32 SubscribeCompletions = 0;
 		bool bConnectionLost = false;
 		bool bMessageReceived = false;
 		FString ReceivedTopic;
@@ -85,6 +88,7 @@ namespace OpenMQTTTest
 		Publish,
 		WaitPublishedAndMessage,
 		Disconnect,
+		WaitDisconnected,
 		Done
 	};
 
@@ -109,6 +113,7 @@ namespace OpenMQTTTest
 			case EStep::Publish:				return DoPublish();
 			case EStep::WaitPublishedAndMessage:return DoWaitPublishedAndMessage();
 			case EStep::Disconnect:				return DoDisconnect();
+			case EStep::WaitDisconnected:		return DoWaitDisconnected();
 			default:							return true;
 			}
 		}
@@ -151,6 +156,13 @@ namespace OpenMQTTTest
 			}
 
 			TWeakPtr<FContext> WeakContext = Context;
+			Client->OnDisconnectedNative.AddLambda([WeakContext]()
+			{
+				if (TSharedPtr<FContext> Pinned = WeakContext.Pin())
+				{
+					++Pinned->DisconnectCount;
+				}
+			});
 			Client->OnConnectedNative.BindLambda([WeakContext](const FString& Cause)
 			{
 				if (TSharedPtr<FContext> Pinned = WeakContext.Pin())
@@ -170,6 +182,7 @@ namespace OpenMQTTTest
 				if (TSharedPtr<FContext> Pinned = WeakContext.Pin())
 				{
 					Pinned->bMessageReceived = true;
+					++Pinned->MessageCount;
 					Pinned->ReceivedTopic = Message.Topic;
 					Pinned->ReceivedPayload = Message.Payload;
 				}
@@ -264,6 +277,15 @@ namespace OpenMQTTTest
 		{
 			Context->SubscribeOperation = TStrongObjectPtr<UOpenMqttOperation>(
 				Context->Client->Subscribe(Scenario.Topic, Scenario.QoS));
+			Check(TEXT("No subscription before SUBACK processing"), Context->Client->GetSubscriptions().IsEmpty());
+			TWeakPtr<FContext> WeakContext = Context;
+			Context->SubscribeOperation->OnCompletedNative.AddLambda([WeakContext](const FOpenMqttResult&)
+			{
+				if (TSharedPtr<FContext> Pinned = WeakContext.Pin())
+				{
+					++Pinned->SubscribeCompletions;
+				}
+			});
 			Advance(EStep::WaitSubscribed);
 			return false;
 		}
@@ -280,6 +302,8 @@ namespace OpenMQTTTest
 					return false;
 				}
 
+				Check(TEXT("One native completion"), Context->SubscribeCompletions == 1);
+				Check(TEXT("Subscription confirmed"), Context->Client->GetSubscriptions().Contains(Scenario.Topic));
 				Advance(Scenario.bReconnect ? EStep::WaitReconnect : EStep::Publish);
 				return false;
 			}
@@ -348,7 +372,7 @@ namespace OpenMQTTTest
 		void Verify()
 		{
 			Check(TEXT("Received topic"), Context->ReceivedTopic == Scenario.Topic);
-			Check(TEXT("Received exactly one payload"), Context->ReceivedPayload.Num() == Scenario.Payload.Num());
+			Check(TEXT("Payload size"), Context->ReceivedPayload.Num() == Scenario.Payload.Num());
 
 			if (Context->ReceivedPayload.Num() == Scenario.Payload.Num() && Scenario.Payload.Num() > 0)
 			{
@@ -373,8 +397,27 @@ namespace OpenMQTTTest
 			if (Context->Client)
 			{
 				Context->Client->Disconnect(false);
+				if (!bFailed)
+				{
+					Advance(EStep::WaitDisconnected);
+					return false;
+				}
 			}
+			return true;
+		}
 
+		bool DoWaitDisconnected()
+		{
+			if (Context->DisconnectCount == 0 && Context->SecondsInStep() < 5.0)
+			{
+				return false;
+			}
+			Check(TEXT("Exactly one disconnect event"), Context->DisconnectCount == 1);
+			Check(TEXT("Disconnected state"), Context->Client->GetState() == EOpenMqttState::Disconnected);
+			if (!Scenario.bExpectFailure)
+			{
+				Check(TEXT("One message delivered by the test broker"), Context->MessageCount == 1);
+			}
 			if (!bFailed)
 			{
 				Test->TestTrue(TEXT("Integration flow completed"), true);

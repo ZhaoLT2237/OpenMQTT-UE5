@@ -117,7 +117,15 @@ private:
 	/** Operation id -> absolute deadline (seconds). Game thread only. */
 	TMap<int32, double> PendingOperations;
 
-	/** Active subscriptions, replayed after a reconnect. Game thread only. */
+	struct FSubscriptionChange
+	{
+		FString TopicFilter;
+		int32 QoS;
+		bool bSubscribe;
+	};
+
+	/** Apply only successful SUBACK/UNSUBACK results. Game thread only. */
+	TMap<int32, FSubscriptionChange> PendingSubscriptions;
 	TMap<FString, int32> Subscriptions;
 
 	// Backing storage for pointers handed to Paho. These must outlive the call/connection.

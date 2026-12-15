@@ -15,11 +15,6 @@ Build/
 *.suo
 *.user
 
-# Never commit the vendored third-party tree: run Scripts/SyncPaho.ps1 instead.
-Source/OpenMQTTRuntime/Private/paho/*.c
-Source/OpenMQTTRuntime/Private/paho/*.h
-!Source/OpenMQTTRuntime/Private/paho/README.md
-
 # Download cache for Scripts/SyncPaho.py
 .cache/
 
@@ -29,8 +24,11 @@ Source/OpenMQTTRuntime/Private/paho/*.h
 # Local-only design & handover docs — not distributed
 /Docs/
 
-# OpenSSL builds are produced by hand and published as release assets.
-ThirdParty/OpenSSL/
+# Track OpenSSL metadata and licensing only. Binaries are release assets.
+/ThirdParty/OpenSSL/*
+!/ThirdParty/OpenSSL/LICENSE.txt
+!/ThirdParty/OpenSSL/VERSION
+!/ThirdParty/OpenSSL/README.md
 
 # Python bytecode
 __pycache__/

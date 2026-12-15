@@ -6,6 +6,33 @@
 
 #include "HAL/PlatformMisc.h"
 #include "Misc/Paths.h"
+#include "OpenMQTTBlueprintLibrary.h"
+#include "OpenMQTTClientComponent.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOpenMqttApiTest, "OpenMQTT.API.TextAndCompletion", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FOpenMqttApiTest::RunTest(const FString& Parameters)
+{
+	FOpenMqttMessage Message;
+	TestTrue(TEXT("Empty payload"), UOpenMqttBlueprintLibrary::PayloadAsString(Message).IsEmpty());
+	const FString Text = TEXT("温度 23 °C");
+	Message.Payload = OpenMQTTTest::Utf8Bytes(Text);
+	TestEqual(TEXT("Blueprint UTF-8 conversion"), UOpenMqttBlueprintLibrary::PayloadAsString(Message), Text);
+
+	UOpenMqttOperation* Operation = UOpenMqttOperation::Create(nullptr);
+	int32 Calls = 0;
+	Operation->OnCompletedNative.AddLambda([&Calls](const FOpenMqttResult& Result) { ++Calls; });
+	Operation->Complete(FOpenMqttResult::Ok());
+	Operation->Complete(FOpenMqttResult::Fail(EOpenMqttError::Cancelled, -1, TEXT("Late result")));
+	TestEqual(TEXT("Result delivered once"), Calls, 1);
+	TestTrue(TEXT("Original result retained"), Operation->GetResult().bSuccess);
+	TestFalse(TEXT("Operation GC root released"), Operation->IsRooted());
+
+	const UClass* Component = UOpenMqttClientComponent::StaticClass();
+	TestNotNull(TEXT("PublishString reflected"), Component->FindFunctionByName(TEXT("PublishString")));
+	TestNotNull(TEXT("Unsubscribe reflected"), Component->FindFunctionByName(TEXT("Unsubscribe")));
+	TestNotNull(TEXT("WaitForOperation reflected"), UOpenMqttWaitForOperation::StaticClass()->FindFunctionByName(TEXT("WaitForOperation")));
+	return true;
+}
 
 namespace
 {

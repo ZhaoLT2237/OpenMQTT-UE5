@@ -137,7 +137,7 @@ struct OPENMQTTRUNTIME_API FOpenMqttTlsOptions
 {
 	GENERATED_BODY()
 
-	/** Enables TLS. Also implied by an ssl://, mqtts:// or wss:// URL. */
+	/** Require a secure URI. ssl://, tls://, mqtts:// and wss:// imply TLS. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "OpenMQTT")
 	bool bEnabled = false;
 
@@ -153,7 +153,7 @@ struct OPENMQTTRUNTIME_API FOpenMqttTlsOptions
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "OpenMQTT")
 	FString ClientKey;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "OpenMQTT")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "OpenMQTT", meta = (PasswordField = "true"))
 	FString KeyPassword;
 
 	/** Verifies the broker certificate and host name. Never turn this off in production. */
@@ -187,7 +187,7 @@ struct OPENMQTTRUNTIME_API FOpenMqttConnectOptions
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "OpenMQTT")
 	FString Username;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "OpenMQTT")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "OpenMQTT", meta = (PasswordField = "true"))
 	FString Password;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "OpenMQTT", meta = (ClampMin = "0"))
@@ -196,6 +196,7 @@ struct OPENMQTTRUNTIME_API FOpenMqttConnectOptions
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "OpenMQTT", meta = (ClampMin = "1"))
 	int32 ConnectTimeoutSeconds = 10;
 
+	/** Paho outbound buffer setting. Does not limit the incoming UE event queue. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "OpenMQTT", meta = (ClampMin = "1"))
 	int32 MaxBufferedMessages = 100;
 

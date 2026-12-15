@@ -1,225 +1,183 @@
-# OpenMQTT
+# OpenMQTT for Unreal Engine 5
 
-Unreal Engine 5 的开源 MQTT 客户端插件，基于 [Eclipse Paho MQTT C](https://github.com/eclipse-paho/paho.mqtt.c)。
+**English** · [简体中文](README.zh-CN.md) · [Download v0.2.0](https://github.com/ZhaoLT2237/OpenMQTT-UE5/releases/tag/v0.2.0) · [Changelog](CHANGELOG.md)
 
-- **异步优先**：所有网络操作返回 `UOpenMqttOperation`，任何接口都不会阻塞游戏线程。
-- **蓝图友好**：连接、订阅、发布、收消息、错误全部可在纯蓝图完成，且默认参数合理。
-- **二进制安全**：payload 使用 `TArray<uint8>`，不经过 `FString`。
-- **线程安全**：Paho 回调只把事件塞进无锁队列，统一在游戏线程消费。
-- **开源合规**：Paho 原始版权头完整保留，插件本体 MIT。
+Connect a Blueprint or C++ project to an MQTT broker. OpenMQTT supports MQTT 3.1 and 3.1.1, QoS 0/1/2, UTF-8 and binary payloads, retained messages, last wills, automatic reconnect and optional TLS/mTLS. **MQTT 5.0 is not supported.** The plugin is in beta.
 
-> 状态：**v0.1 骨架**。
-> 已验证：
-> - **UE 5.3.2 / Win64 编译通过（0 error / 0 warning）**
-> - **13 个集成用例全部通过**：QoS0/1/2、二进制 payload、1 MB 大包、断线重连、TLS、错误 CA、主机名不匹配、证书过期、证书链不完整、mTLS、mTLS 缺证书
-> - **三平台交叉编译通过**：Win64、Linux x64、LinuxArm64（clang 16.0.6 + lld，含带 TLS 的 `SSLSocket.c`）
-> - **Linux x64 运行时验证通过**：银河麒麟 V10 SP1（glibc 2.31）上 13/13 用例通过
-> 尚未验证：UE 5.9；LinuxArm64 运行时。
+## Pick a download
 
-## 支持范围
+| I want to… | Get this | Requirements |
+|---|---|---|
+| Use Blueprints on Windows | [UE 5.9.0](https://github.com/ZhaoLT2237/OpenMQTT-UE5/releases/download/v0.2.0/OpenMQTT-v0.2.0-UE5.9.0-Win64-TLS.zip) · [UE 5.3.2](https://github.com/ZhaoLT2237/OpenMQTT-UE5/releases/download/v0.2.0/OpenMQTT-v0.2.0-UE5.3.2-Win64-TLS.zip) | Matching Win64 editor build. TLS included. |
+| Build a C++ project with plain TCP | [Source code](https://github.com/ZhaoLT2237/OpenMQTT-UE5/archive/refs/tags/v0.2.0.zip) | UE C++ toolchain. Paho is included. |
+| Build with TLS or work offline | [Source-Full](https://github.com/ZhaoLT2237/OpenMQTT-UE5/releases/download/v0.2.0/OpenMQTT-v0.2.0-Source-Full.zip) | UE C++ toolchain. OpenSSL headers and static libraries for all three targets included. |
+| Try the C++ example | [UE 5.9 Win64 project](https://github.com/ZhaoLT2237/OpenMQTT-UE5/releases/download/v0.2.0/OpenMQTT-v0.2.0-CppExample-UE5.9-Win64.zip) | Build the project and follow `START_HERE.md`. |
 
-| 项 | 范围 |
-|---|---|
-| 引擎 | UE 5.3.2（主）、UE 5.9（跟进，当前为 Preview） |
-| 平台 | Win64、Linux、LinuxArm64 |
-| 协议 | MQTT 3.1 / 3.1.1 / 5.0 |
-| TLS | 可选（自带 OpenSSL 3.x） |
+The automatic GitHub source archives contain no precompiled plugin or OpenSSL binaries. Check release downloads against [SHA256SUMS.txt](https://github.com/ZhaoLT2237/OpenMQTT-UE5/releases/download/v0.2.0/SHA256SUMS.txt) using `Get-FileHash <archive> -Algorithm SHA256`.
 
-## 安装
+## Install
 
-### 1. 拉取 Paho 源码
+1. Close the editor. Extract **one** plugin folder so the descriptor is at `YourProject/Plugins/OpenMQTT/OpenMQTT.uplugin`. Rename the GitHub source folder to `OpenMQTT` if necessary. Keep the precompiled package's `Binaries` and `Intermediate` folders. Avoid a second installation under Engine/Plugins.
+2. **Precompiled:** reopen your project, enable **Edit → Plugins → OpenMQTT** and restart. If UE reports incompatible modules, check the engine build or rebuild from source.
+3. **Source:** install the compiler and SDK required by your UE version (Visual Studio with Game development with C++ on Windows). Install TLS files first if needed. Regenerate project files, build the Development Editor target, then enable the plugin. For a Blueprint-only project without a compiler, choose a matching precompiled package.
 
-第三方源码不入库，需要先同步一次（需要能访问 GitHub）：
+To clone the source instead, run this from the folder containing your `.uproject`.
+
+```shell
+git clone --branch v0.2.0 --depth 1 https://github.com/ZhaoLT2237/OpenMQTT-UE5.git Plugins/OpenMQTT
+```
+
+### Optional TLS for a source checkout
+
+From the plugin root, run the following command **before building**. Plain TCP needs no setup scripts. Skip this step for Source-Full or the precompiled packages.
 
 ```powershell
-pwsh ./Scripts/SyncPaho.ps1
-# 需要 TLS 时：
-pwsh ./Scripts/SyncPaho.ps1 -WithTls
+pwsh ./Scripts/DownloadOpenSSL.ps1 -Platform Win64
 ```
 
-### 2. 放进工程
+The script verifies the archive against its pinned SHA-256. It also accepts `Linux`, `LinuxArm64`, or a local ZIP via `-Archive`. For manual installation, extract the corresponding [OpenSSL pack](https://github.com/ZhaoLT2237/OpenMQTT-UE5/releases/tag/v0.2.0) at the plugin root. Check [the expected layout](ThirdParty/OpenSSL/README.md). Rebuild after adding or removing dependencies.
 
-```
-YourProject/
-└─ Plugins/
-   └─ OpenMQTT/          ← 整个仓库目录
-```
+## First message with Blueprints
 
-重新生成工程文件并编译。首次编译约 20–40 秒（Paho 约 26 个 C 文件）。
+You need a running MQTT broker and permission to subscribe and publish to `ue/demo`. For this local example, start a broker at `tcp://127.0.0.1:1883`. On another computer or device, use the broker's reachable address. Set a unique client ID for each running client, including multiple PIE windows.
 
-## 构建
+1. Add **Open MQTT Client Component** to an Actor in the level. Set **Connect Options** (URL, client ID and credentials if required). Leave **Auto Connect** on.
+2. In **On Connected**, call **Subscribe** with `ue/demo`. Connect the returned operation to **Wait for MQTT Operation**. On **Success**, call **Publish String** on the same topic with `Hello UE`. On **Failure**, break the Result and inspect Error, Code and Message.
+3. Wire **On Message → MQTT Payload as String → Print String**. Press Play. You should see `Hello UE`. Use the Payload byte array directly for binary data.
+4. Observe **On Error**, **On Connection Lost** and **On Disconnected**. Automatic reconnect replays acknowledged subscriptions. Use **Do Once** before Subscribe to avoid duplicate work on reconnect. Reset it before a new explicit Connect, which clears the subscription list.
 
-插件自带 `Source`，把它放进工程的 `Plugins/` 后直接编译即可。也可以单独验证插件本身：
+For a connection shared across levels, use **Open MQTT Subsystem → Create Client** with a name. Reusing a name returns the existing client with its original settings. To capture the initial connection result, disable Auto Connect, bind events, then call Connect on the client.
 
-```powershell
-& "C:\Program Files\Epic Games\UE_5.3\Engine\Build\BatchFiles\RunUAT.bat" BuildPlugin `
-    -Plugin="<repo>\OpenMQTT\OpenMQTT.uplugin" `
-    -Package="<out>\OpenMQTT" `
-    -TargetPlatforms=Win64 -Rocket
-```
+## C++ quick start
 
-## 快速开始（C++）
+Add `PrivateDependencyModuleNames.Add("OpenMQTTRuntime");` to your game module's `.Build.cs`. Use a public dependency if your public headers include plugin headers. The example below owns one client per Actor. Add the Actor to a level before pressing Play.
+
+<details>
+<summary>Complete Actor example · subscribe, publish, receive and disconnect</summary>
+
+`MqttExample.h`
 
 ```cpp
-#include "OpenMQTTSubsystem.h"
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "MqttExample.generated.h"
+
+class UOpenMqttClient;
+
+UCLASS()
+class AMqttExample : public AActor
+{
+    GENERATED_BODY()
+
+protected:
+    virtual void BeginPlay() override;
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+
+private:
+    UPROPERTY(Transient)
+    TObjectPtr<UOpenMqttClient> Client;
+};
+```
+
+`MqttExample.cpp`
+
+```cpp
+#include "MqttExample.h"
 #include "OpenMQTTClient.h"
 
-void AMyActor::BeginPlay()
+void AMqttExample::BeginPlay()
 {
     Super::BeginPlay();
-
-    UOpenMqttSubsystem* Mqtt = GetGameInstance()->GetSubsystem<UOpenMqttSubsystem>();
+    Client = UOpenMqttClient::Create(this);
+    Client->OnMessageNative.BindWeakLambda(this, [](const FOpenMqttMessage& Message)
+    {
+        UE_LOG(LogTemp, Log, TEXT("%s: %s"), *Message.Topic, *Message.PayloadAsString());
+    });
+    Client->OnErrorNative.AddWeakLambda(this, [](const FOpenMqttResult& Result)
+    {
+        UE_LOG(LogTemp, Warning, TEXT("MQTT (%d) %s"), Result.Code, *Result.Message);
+    });
 
     FOpenMqttConnectOptions Options;
-    Options.Url = TEXT("tcp://127.0.0.1:1883");
-    Options.ClientId = TEXT("ue-client-01");
-    Options.Username = TEXT("user");
-    Options.Password = TEXT("secret");
-
-    UOpenMqttClient* Client = Mqtt->CreateClient(TEXT("Main"), Options, /*bAutoConnect*/ true);
-
-    Client->OnMessage.AddDynamic(this, &AMyActor::HandleMessage);
-    Client->OnStateChanged.AddDynamic(this, &AMyActor::HandleState);
+    Options.ClientId = FGuid::NewGuid().ToString(EGuidFormats::Digits).Left(22);
+    Client->Connect(Options)->OnCompletedNative.AddWeakLambda(this, [this](const FOpenMqttResult& Connected)
+    {
+        if (!Client || !Connected.bSuccess) return;
+        Client->Subscribe(TEXT("ue/demo"))->OnCompletedNative.AddWeakLambda(this, [this](const FOpenMqttResult& Subscribed)
+        {
+            if (Client && Subscribed.bSuccess)
+            {
+                Client->PublishString(TEXT("ue/demo"), TEXT("Hello UE"));
+            }
+        });
+    });
 }
 
-void AMyActor::HandleMessage(const FOpenMqttMessage& Message)
+void AMqttExample::EndPlay(const EEndPlayReason::Type Reason)
 {
-    UE_LOG(LogTemp, Log, TEXT("%s: %s"), *Message.Topic, *Message.PayloadAsString());
+    if (Client)
+    {
+        Client->OnMessageNative.Unbind();
+        Client->OnErrorNative.RemoveAll(this);
+        Client->Disconnect();
+        Client = nullptr;
+    }
+    Super::EndPlay(Reason);
 }
 ```
 
-## 快速开始（蓝图）
+</details>
 
-1. `Get Game Instance` → `Get OpenMQTT Subsystem`
-2. `Create Client`（Name = `Main`，Options 里填 URL/账号，`Auto Connect` 勾选）
-3. 从返回的 Client 拖出 `On Message` 事件
-4. 连上后调用 `Subscribe` / `PublishString`
+Bind `OnCompletedNative` immediately after submitting a request. For a completed operation, read `IsComplete()` and `GetResult()`. The native message, state, connected and connection-lost delegates are single-cast. A second Bind replaces the first. Completion, error and disconnect delegates support multiple listeners.
 
-## 测试
+## How it works
 
-插件在 UE 5.3.2 上通过了 13 个集成用例，覆盖 QoS 0/1/2、二进制 payload、1 MB 报文、断线重连，
-以及 TLS 正常/异常握手。测试工具链仅本地保留，不随仓库分发。
+OpenMQTT compiles the asynchronous subset of [Eclipse Paho MQTT C 1.3.16](https://github.com/eclipse-paho/paho.mqtt.c/tree/v1.3.16) inside the runtime module. [Public interfaces](Source/OpenMQTTRuntime/Public) expose UE types. The [private implementation](Source/OpenMQTTRuntime/Private/OpenMQTTClientImpl.cpp) copies data on Paho worker threads into a multi-producer queue. A ticker delivers events on the game thread. Call the public API on that thread.
 
-| 用例 | 验证点 |
-|---|---|
-| `OpenMQTT.Integration.QoS0` | 发布即完成、回环收到 |
-| `OpenMQTT.Integration.QoS1` | PUBACK |
-| `OpenMQTT.Integration.QoS2` | PUBREC / PUBREL / PUBCOMP |
-| `OpenMQTT.Integration.BinaryPayload` | 含 `0x00`/`0xFF` 的二进制不截断 |
-| `OpenMQTT.Integration.LargePayload` | 1 MB 报文往返 |
-| `OpenMQTT.Integration.AutoReconnect` | 断线 → 自动重连 → 重订阅 → 恢复收发 |
-| `OpenMQTT.Integration.Tls` | `ssl://` 握手 + 证书链/主机名校验 + 完整收发 |
-| `OpenMQTT.Integration.TlsWrongCa` | 信任了错误的 CA → 握手失败，错误归类为 `Tls` |
-| `OpenMQTT.Integration.TlsHostnameMismatch` | 证书 SAN 不含 `127.0.0.1` → 校验失败 |
-| `OpenMQTT.Integration.TlsMutualAuth` | 客户端证书 + 私钥，Broker 强制校验 → 成功 |
-| `OpenMQTT.Integration.TlsMutualAuthMissing` | Broker 要求客户端证书但客户端没提供 → 失败 |
-| `OpenMQTT.Integration.TlsExpiredCert` | 证书已过期（2020 年有效期）→ 校验失败 |
-| `OpenMQTT.Integration.TlsIncompleteChain` | 服务端只发叶子证书、不发中间 CA → 链不完整，校验失败 |
+| Ownership | Use | Lifetime |
+|---|---|---|
+| Actor component | One device or screen | Connects at BeginPlay if enabled, disconnects at EndPlay |
+| Game instance subsystem | One connection shared by multiple levels | Named clients live until Destroy Client or game instance shutdown |
+| Client object | Custom C++ management | Hold a reflected strong reference and disconnect on teardown |
 
-## Linux 交叉编译
-
-安装 UE 5.3 对应的工具链 `v22_clang-16.0.6-centos7`（默认装到 `C:\UnrealToolchains`），然后：
-
-```powershell
-$env:LINUX_MULTIARCH_ROOT = "C:\UnrealToolchains\v22_clang-16.0.6-centos7"
-& "<Engine>\Engine\Build\BatchFiles\RunUAT.bat" BuildPlugin `
-    -Plugin="<repo>\OpenMQTT\OpenMQTT.uplugin" `
-    -Package="<out>\OpenMQTT_Linux" `
-    -TargetPlatforms=Linux -Rocket
-```
-
-`-TargetPlatforms=Linux+LinuxArm64` 一次编两个架构。
-
-> **Linux 上必须用 `-fvisibility=hidden` 构建 OpenSSL**：引擎自己也加载 OpenSSL（1.1.1），
-> 如果静态链接的 3.5 导出了 `SSL_*`/`X509_*` 全局符号，动态链接器会把调用解析到引擎那份上，
-> 结构体布局不同会直接段错误。`Scripts/BuildOpenSSLLinux.ps1` 已内置该参数。
-
-> Paho 上游有两处会让 clang 报 `-Wmisleading-indentation`（Linux 用 `-Werror`）。
-> `Scripts/SyncPaho.*` 会在同步后自动补一个 `#pragma clang diagnostic ignored`，
-> 详见 [ThirdParty/Paho/patches/README.md](ThirdParty/Paho/patches/README.md)。
-
-## TLS
-
-插件**自带 OpenSSL**，不复用引擎自带的版本（UE 5.3 与 5.9 的 OpenSSL 版本不同，复用会把插件绑死在某个引擎版本上）。
-
-```powershell
-pwsh ./Scripts/BuildOpenSSL.ps1          # Win64，默认 3.5.10 LTS，静态、无 asm
-pwsh ./Scripts/BuildOpenSSLLinux.ps1     # Linux x64 + LinuxArm64（需要 UE Linux 工具链）
-```
-
-脚本会产出按平台拆分的头文件与库（OpenSSL 的 `configuration.h` 是平台生成的，不能混用）：
-
-```
-ThirdParty/OpenSSL/
-├─ include/{Win64,Linux,LinuxArm64}/openssl/*.h
-├─ lib/Win64/libssl.lib, libcrypto.lib
-├─ lib/Linux/libssl.a, libcrypto.a
-├─ lib/LinuxArm64/libssl.a, libcrypto.a
-├─ bin/openssl.exe
-└─ VERSION
-```
-
-`OpenMQTTRuntime.Build.cs` 检测到该目录后自动定义 `OPENSSL` 与 `OPENMQTT_WITH_TLS=1`，
-并把 Paho 的 `SSLSocket.c` 纳入编译。没有该目录时是纯 TCP 构建，不链接 OpenSSL。
-
-配置方式：
+## TLS and operational limits
 
 ```cpp
 FOpenMqttConnectOptions Options;
 Options.Url = TEXT("ssl://broker.example.com:8883");
-Options.Tls.bEnabled = true;          // ssl:// 也会自动开启
+Options.Tls.bVerifyServer = true;
 Options.Tls.TrustStore = TEXT("D:/certs/ca.pem");
-Options.Tls.bVerifyServer = true;     // 生产环境不要关
-Options.Tls.ClientCert = TEXT("D:/certs/client.crt");   // mTLS（可选）
-Options.Tls.ClientKey  = TEXT("D:/certs/client.key");
 ```
 
-TLS 失败时 `FOpenMqttResult::Error` 为 `EOpenMqttError::Tls`，`Message` 里带 OpenSSL 的原始原因
-（例如 `certificate verify failed`）。实现上通过 `MQTTAsync_SSLOptions::ssl_error_cb` 捕获
-OpenSSL 错误队列；对于 TLS 1.3 下"服务端在握手后拒绝客户端证书"这类只报通用连接失败的情况，
-会按 URL scheme 兜底归类为 `Tls`。
+- Use a lowercase secure scheme such as `ssl://` or `mqtts://` and the correct broker port. Enabling TLS with `tcp://` returns InvalidArgument. Keep certificate and host verification on. For mutual TLS, also set `Options.Tls.ClientCert` and `Options.Tls.ClientKey` to readable PEM files.
+- Plain TCP exposes credentials and payloads to the network. Use it only in a trusted test environment. Supply secrets at runtime. Password masking does not protect serialized assets. Deploy PEM files separately, outside packed assets and source control.
+- Win64 modular editor builds use bundled OpenSSL 3.5.10. Monolithic Win64 TLS games use UE's matching OpenSSL module to avoid duplicate static symbols. Test the packaged game against your broker. Libraries and trust behavior may differ.
+- QoS 0 success means queued locally. Connect success does not guarantee that subscriptions have been acknowledged. Reconnect replay has no aggregate completion event. Subscribe/Unsubscribe update the local list on acknowledgement.
+- Explicitly replacing a connection can block while the old handle is destroyed. Avoid calling Connect every frame. Each client processes up to 256 events per tick. The inbound queue has no hard limit. `MaxBufferedMessages` applies to Paho's outbound buffering. Monitor memory and latency at your target traffic rate.
 
-测试用的自签 PKI（CA、服务端、客户端、过期证书、不完整链）由本地脚本生成，不随仓库分发。
+## Building and testing
 
-## 线程模型
+Run from a clean source folder. Adjust the engine path and choose a new output folder outside the plugin. UAT may clear the output directory.
 
-```
-Paho send/receive 线程
-        │  回调里只做：拷贝 payload → 入无锁队列
-        ▼
-TQueue<FEvent, Mpsc>
-        │
-        ▼
-游戏线程 + FTSTicker：每帧最多 256 条，再广播委托
+```powershell
+$UE = "C:\Program Files\Epic Games\UE_5.9"
+& "$UE\Engine\Build\BatchFiles\RunUAT.bat" BuildPlugin `
+    "-Plugin=$PWD\OpenMQTT.uplugin" "-Package=$PWD\..\Win64-UE59\OpenMQTT" `
+    -TargetPlatforms=Win64 -Rocket
 ```
 
-- 回调里**绝不**调用 Paho API（Paho 回调持有全局锁，重入会死锁）。
-- 委托只在游戏线程触发，蓝图侧无需关心线程。
-- 队列满时不丢弃、不阻塞；显式上限由 `MaxBufferedMessages` 控制（Paho 侧）。
-
-## 目录结构
-
-```
-OpenMQTT/
-├─ Source/
-│  └─ OpenMQTTRuntime/       # 插件主体 + Paho C 源码（同步生成，不提交）
-│     ├─ Public/             # 公开 API（不含任何 Paho 类型）
-│     └─ Private/            # 实现、事件泵、Paho 桥接、paho/ 源码树
-├─ ThirdParty/Paho/          # LICENSE / VERSION
-└─ Scripts/SyncPaho.ps1
-```
-
-## 许可证
-
-- 插件本体：MIT（见 `LICENSE`）
-- 第三方 Paho：EPL-2.0 / EDL-1.0 双许可（见 `ThirdParty/Paho/LICENSE` 与 `NOTICE`）
-
-## 路线图
-
-| 版本 | 内容 |
+| Scope | Evidence |
 |---|---|
-| v0.1 | 骨架 + 连接/订阅/发布/收消息 + 自动重连 |
-| v0.3 | 投递确认、超时策略、统计、编辑器测试面板 |
-| v0.5 | TLS（Win64 + Linux） |
-| v0.9 | TLS（LinuxArm64）、压力测试、5.9 适配 |
-| v1.0 | 文档、示例工程、CI 矩阵 |
+| Win64 UE 5.3.2 and 5.9.0 | TCP and TLS plugin builds for Editor, Development and Shipping. 14 editor tests per TLS build. |
+| UE 5.9 Win64 Development | A packaged test game completed TCP, TLS and mTLS loopbacks during compatibility testing. |
+| UE 5.4–5.8, Linux x64 and Linux ARM64 | Source targets only for this release. No current runtime validation. Use the cross-toolchain matching your engine. |
+
+Run `Automation RunTests OpenMQTT.API` from the editor console for the standalone test. The 13 integration cases use a local test broker and test PKI that are not distributed. They cover publish QoS, binary and 1 MiB messages, reconnect, TLS/mTLS and certificate failures. They do not establish performance limits or verify every broker feature.
+
+Maintainers can run `python Scripts/SyncPaho.py --check` to verify the pinned source files. See [Paho changes](ThirdParty/Paho/patches/README.md) and [OpenSSL builds](ThirdParty/OpenSSL/README.md).
+
+## Licenses
+
+OpenMQTT code is [MIT](LICENSE). Paho is redistributed under the [Eclipse Distribution License 1.0 (BSD-3-Clause)](ThirdParty/Paho/edl-v10). Bundled OpenSSL 3 uses [Apache 2.0](ThirdParty/OpenSSL/LICENSE.txt). Retain relevant notices in downstream distributions and review your engine's third-party licenses. See [NOTICE](NOTICE).

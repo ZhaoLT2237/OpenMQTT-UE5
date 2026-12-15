@@ -25,6 +25,8 @@ void UOpenMqttOperation::Complete(const FOpenMqttResult& InResult)
 	Result = InResult;
 
 	OnCompleted.Broadcast(Result);
+	OnCompletedNative.Broadcast(Result);
+	OnCompletedNative.Clear();
 
 	// Safe to unroot here: we are on the game thread and nothing below touches the operation.
 	RemoveFromRoot();

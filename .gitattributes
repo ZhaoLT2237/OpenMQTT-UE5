@@ -4,3 +4,12 @@
 *.py text eol=lf
 *.uplugin text eol=lf
 *.ini text eol=lf
+
+# Preserve upstream file bytes and keep third-party code out of language stats.
+Source/OpenMQTTRuntime/Private/paho/*.[ch] -text linguist-vendored -whitespace
+ThirdParty/Paho/edl-v10 -text -whitespace
+ThirdParty/Paho/epl-v20 -text -whitespace
+ThirdParty/Paho/NOTICE -text -whitespace
+ThirdParty/Paho/LICENSE -text -whitespace
+ThirdParty/OpenSSL/LICENSE.txt -text -whitespace
+ThirdParty/*/VERSION text eol=lf

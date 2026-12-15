@@ -9,6 +9,8 @@
 
 #include "OpenMQTTOperation.generated.h"
 
+DECLARE_MULTICAST_DELEGATE_OneParam(FOpenMqttOperationCompletedNative, const FOpenMqttResult&);
+
 /**
  * Handle for one asynchronous MQTT request.
  *
@@ -24,6 +26,9 @@ class OPENMQTTRUNTIME_API UOpenMqttOperation : public UObject
 public:
 	UPROPERTY(BlueprintAssignable, Category = "OpenMQTT")
 	FOpenMqttOperationCompleted OnCompleted;
+
+	/** C++ listeners can use AddUObject or AddWeakLambda immediately after issuing a request. */
+	FOpenMqttOperationCompletedNative OnCompletedNative;
 
 	/** Creates a rooted operation. The caller must not assume ownership. */
 	static UOpenMqttOperation* Create(UObject* Outer);

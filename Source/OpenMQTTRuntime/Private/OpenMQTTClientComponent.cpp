@@ -24,6 +24,8 @@ void UOpenMqttClientComponent::BeginPlay()
 	Client->OnConnected.AddDynamic(this, &UOpenMqttClientComponent::HandleConnected);
 	Client->OnConnectionLost.AddDynamic(this, &UOpenMqttClientComponent::HandleConnectionLost);
 	Client->OnMessage.AddDynamic(this, &UOpenMqttClientComponent::HandleMessage);
+	Client->OnError.AddDynamic(this, &UOpenMqttClientComponent::HandleError);
+	Client->OnDisconnected.AddDynamic(this, &UOpenMqttClientComponent::HandleDisconnected);
 
 	if (bAutoConnect)
 	{
@@ -39,6 +41,8 @@ void UOpenMqttClientComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		Client->OnConnected.RemoveAll(this);
 		Client->OnConnectionLost.RemoveAll(this);
 		Client->OnMessage.RemoveAll(this);
+		Client->OnError.RemoveAll(this);
+		Client->OnDisconnected.RemoveAll(this);
 		Client->Disconnect(true);
 	}
 
@@ -73,6 +77,17 @@ UOpenMqttOperation* UOpenMqttClientComponent::Subscribe(const FString& TopicFilt
 	return Client ? Client->Subscribe(TopicFilter, QoS) : nullptr;
 }
 
+UOpenMqttOperation* UOpenMqttClientComponent::Unsubscribe(const FString& TopicFilter)
+{
+	return Client ? Client->Unsubscribe(TopicFilter) : nullptr;
+}
+
+UOpenMqttOperation* UOpenMqttClientComponent::PublishString(const FString& Topic, const FString& Message,
+	EOpenMqttQoS QoS, bool bRetained)
+{
+	return Client ? Client->PublishString(Topic, Message, QoS, bRetained) : nullptr;
+}
+
 UOpenMqttOperation* UOpenMqttClientComponent::Publish(const FString& Topic, const TArray<uint8>& Payload,
 	EOpenMqttQoS QoS, bool bRetained)
 {
@@ -97,4 +112,14 @@ void UOpenMqttClientComponent::HandleConnectionLost(const FString& Cause)
 void UOpenMqttClientComponent::HandleMessage(const FOpenMqttMessage& Message)
 {
 	OnMessage.Broadcast(Message);
+}
+
+void UOpenMqttClientComponent::HandleError(const FOpenMqttResult& Error)
+{
+	OnError.Broadcast(Error);
+}
+
+void UOpenMqttClientComponent::HandleDisconnected()
+{
+	OnDisconnected.Broadcast();
 }

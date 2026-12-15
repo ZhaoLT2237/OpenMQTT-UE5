@@ -11,6 +11,7 @@
 #include "HAL/PlatformMisc.h"
 #include "HAL/PlatformProcess.h"
 #include "HAL/PlatformTime.h"
+#include "UObject/StrongObjectPtr.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogOpenMQTTSelfTest, Log, All);
 
@@ -49,8 +50,7 @@ namespace OpenMQTTSelfTest
 				ClientKey = Env(TEXT("OPENMQTT_SELFTEST_KEY"));
 				TimeoutSeconds = FCString::Atof(*Env(TEXT("OPENMQTT_SELFTEST_TIMEOUT"), TEXT("30")));
 
-				Client = NewObject<UOpenMqttClient>();
-				Client->AddToRoot();
+				Client.Reset(NewObject<UOpenMqttClient>());
 
 				const TWeakPtr<FRunner, ESPMode::ThreadSafe> WeakThis = AsShared();
 				Client->OnConnectedNative.BindLambda([WeakThis](const FString&)
@@ -68,8 +68,10 @@ namespace OpenMQTTSelfTest
 					}
 				});
 
-				TickerHandle = FTSTicker::GetCoreTicker().AddTicker(
-					FTickerDelegate::CreateThreadSafeSP(AsShared(), &FRunner::Tick));
+				// The startup lambda releases its reference immediately after Start().
+				// Keep the runner alive until Tick returns false.
+				FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda(
+					[Self = AsShared()](float DeltaSeconds) { return Self->Tick(DeltaSeconds); }));
 
 				StartedAt = FPlatformTime::Seconds();
 				Step = EStep::Connecting;
@@ -93,8 +95,7 @@ namespace OpenMQTTSelfTest
 					Options.Tls.bVerifyServer = true;
 				}
 
-				ConnectOperation = Client->Connect(Options);
-				ConnectOperation->AddToRoot();
+				ConnectOperation.Reset(Client->Connect(Options));
 			}
 
 		private:
@@ -133,8 +134,7 @@ namespace OpenMQTTSelfTest
 					}
 
 					Step = EStep::Publishing;
-					PublishOperation = Client->PublishString(Topic, PayloadText, EOpenMqttQoS::AtLeastOnce, false);
-					PublishOperation->AddToRoot();
+					PublishOperation.Reset(Client->PublishString(Topic, PayloadText, EOpenMqttQoS::AtLeastOnce, false));
 				}
 
 				if (Step == EStep::Publishing && PublishOperation && PublishOperation->IsComplete())
@@ -148,6 +148,11 @@ namespace OpenMQTTSelfTest
 					Step = EStep::WaitingForMessage;
 				}
 
+				if (Step == EStep::WaitingForMessage && bReceived)
+				{
+					Finish(true, TEXT("ok"));
+					return false;
+				}
 				return true;
 			}
 
@@ -159,8 +164,7 @@ namespace OpenMQTTSelfTest
 				}
 
 				Step = EStep::Subscribing;
-				SubscribeOperation = Client->Subscribe(Topic, EOpenMqttQoS::AtLeastOnce);
-				SubscribeOperation->AddToRoot();
+				SubscribeOperation.Reset(Client->Subscribe(Topic, EOpenMqttQoS::AtLeastOnce));
 			}
 
 			void OnMessage(const FOpenMqttMessage& Message)
@@ -178,7 +182,7 @@ namespace OpenMQTTSelfTest
 					return;
 				}
 
-				Finish(true, TEXT("ok"));
+				bReceived = true;
 			}
 
 			void Finish(bool bSuccess, const FString& Detail)
@@ -189,29 +193,9 @@ namespace OpenMQTTSelfTest
 				}
 				Step = EStep::Done;
 
-				if (TickerHandle.IsValid())
-				{
-					FTSTicker::GetCoreTicker().RemoveTicker(TickerHandle);
-					TickerHandle.Reset();
-				}
-
-				auto ReleaseOperation = [](UOpenMqttOperation*& Operation)
-				{
-					if (Operation)
-					{
-						Operation->RemoveFromRoot();
-						Operation = nullptr;
-					}
-				};
-				ReleaseOperation(ConnectOperation);
-				ReleaseOperation(SubscribeOperation);
-				ReleaseOperation(PublishOperation);
-
 				if (Client)
 				{
 					Client->Disconnect(false);
-					Client->RemoveFromRoot();
-					Client = nullptr;
 				}
 
 				if (bSuccess)
@@ -226,12 +210,12 @@ namespace OpenMQTTSelfTest
 				FPlatformMisc::RequestExitWithStatus(false, bSuccess ? 0 : 1);
 			}
 
-			UOpenMqttClient* Client = nullptr;
-			UOpenMqttOperation* ConnectOperation = nullptr;
-			UOpenMqttOperation* SubscribeOperation = nullptr;
-			UOpenMqttOperation* PublishOperation = nullptr;
+			TStrongObjectPtr<UOpenMqttClient> Client;
+			TStrongObjectPtr<UOpenMqttOperation> ConnectOperation;
+			TStrongObjectPtr<UOpenMqttOperation> SubscribeOperation;
+			TStrongObjectPtr<UOpenMqttOperation> PublishOperation;
 
-			FTSTicker::FDelegateHandle TickerHandle;
+			bool bReceived = false;
 			EStep Step = EStep::Idle;
 			double StartedAt = 0.0;
 			double TimeoutSeconds = 30.0;

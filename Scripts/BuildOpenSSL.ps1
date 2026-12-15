@@ -7,14 +7,13 @@
     Produces a static (no-shared, no-asm) VC-WIN64A build and lays it out exactly as
     OpenMQTTRuntime.Build.cs expects:
 
-        ThirdParty/OpenSSL/include/openssl/*.h
+        ThirdParty/OpenSSL/include/Win64/openssl/*.h
         ThirdParty/OpenSSL/lib/Win64/libssl.lib, libcrypto.lib
         ThirdParty/OpenSSL/bin/openssl.exe
         ThirdParty/OpenSSL/VERSION
 
-    The build is intentionally independent of the engine's own OpenSSL: UE 5.3 and 5.9
-    ship different versions, and linking against the engine copy would couple the plugin
-    to one engine release.
+    Modular Win64 builds use this copy. Monolithic Win64 games use the engine's
+    matching headers and libraries to avoid duplicate symbols in the executable.
 
 .PARAMETER Version
     OpenSSL LTS release to build. Default: 3.5.10.
@@ -55,6 +54,9 @@ if (-not (Test-Path $Archive)) {
     Invoke-WebRequest @Request
 }
 
+if ($Version -eq "3.5.10" -and (Get-FileHash -LiteralPath $Archive -Algorithm SHA256).Hash -ne "809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03") {
+    throw "OpenSSL archive SHA-256 mismatch. Check the upstream release."
+}
 if (-not (Test-Path (Join-Path $SourceDir "Configure"))) {
     Write-Host "Extracting..." -ForegroundColor Cyan
     tar -xzf $Archive -C $WorkDir
@@ -93,7 +95,8 @@ if (Test-Path (Join-Path $DestinationInclude "openssl")) { Remove-Item (Join-Pat
 Copy-Item (Join-Path $InstallDir "include\openssl") (Join-Path $DestinationInclude "openssl") -Recurse -Force
 Copy-Item (Join-Path $InstallDir "lib\libssl.lib"), (Join-Path $InstallDir "lib\libcrypto.lib") (Join-Path $Destination "lib\Win64") -Force
 Copy-Item (Join-Path $InstallDir "bin\openssl.exe") (Join-Path $Destination "bin") -Force
-Set-Content -Path (Join-Path $Destination "VERSION") -Value "$Version (LTS, no-shared, no-asm, VC-WIN64A)" -Encoding ASCII
+Copy-Item (Join-Path $SourceDir "LICENSE.txt") $Destination -Force
+Set-Content -Path (Join-Path $Destination "VERSION") -Value $Version -Encoding ASCII
 
 Write-Host "Installed OpenSSL $Version into $Destination" -ForegroundColor Green
 & (Join-Path $Destination "bin\openssl.exe") version
